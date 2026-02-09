@@ -1,0 +1,262 @@
+<x-app-layout>
+    {{-- 1. DATA PHP: Logika Filter Kategori (Opsi 1) --}}
+    @php
+        $categories = [];
+        
+        // Hanya tambahkan kategori Best Seller jika data benar-benar ada & tidak kosong
+        // Ini akan mencegah munculnya section "Paling Laris" jika belum ada penjualan
+        if(isset($bestSellers) && $bestSellers->isNotEmpty()) {
+            $categories[] = ['id' => 'best-seller', 'name' => '🔥 Paling Laris', 'items' => $bestSellers];
+        }
+
+        if(isset($allFood) && $allFood->isNotEmpty()) {
+            $categories[] = ['id' => 'makanan', 'name' => '🍜 Makanan', 'items' => $allFood];
+        }
+
+        if(isset($allDrinks) && $allDrinks->isNotEmpty()) {
+            $categories[] = ['id' => 'minuman', 'name' => '🥤 Minuman', 'items' => $allDrinks];
+        }
+    @endphp
+
+    {{-- ALPINE STATE --}}
+    <div x-data="{ 
+            activeSection: '{{ $categories[0]['id'] ?? '' }}', 
+            searchQuery: '',
+            modalOpen: false,
+            isLoading: false,
+            selectedItem: { id: null, name: '', price: 0, image: '', desc: '', stok: 0, rating: 0 },
+            quantity: 1,
+            totalPrice: 0,
+
+            openModal(item) {
+                this.selectedItem = item;
+                this.quantity = 1;
+                this.totalPrice = item.price;
+                this.modalOpen = true;
+                this.isLoading = true;
+                setTimeout(() => { this.isLoading = false; }, 300);
+            },
+            closeModal() { this.modalOpen = false; },
+            increment() { if (this.quantity < this.selectedItem.stok) { this.quantity++; this.updateTotal(); } },
+            decrement() { if (this.quantity > 1) { this.quantity--; this.updateTotal(); } },
+            updateTotal() { this.totalPrice = this.selectedItem.price * this.quantity; },
+            formatPrice(value) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(value); }
+         }" 
+         x-init="
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) activeSection = entry.target.id;
+                });
+            }, { rootMargin: '-20% 0px -70% 0px' });
+            document.querySelectorAll('.menu-section').forEach(section => observer.observe(section));
+         }"
+         class="min-h-screen relative pb-32">
+
+        {{-- 1. HERO BANNER --}}
+        <div class="relative pt-12 pb-20 px-4 rounded-b-[3rem] shadow-2xl overflow-hidden min-h-[400px] flex items-center">
+            <div class="absolute inset-0 z-0">
+                <img src="https://images.unsplash.com/photo-1544025162-d76694265947?q=80&w=2069&auto=format&fit=crop" 
+                     alt="Hero Background" 
+                     class="w-full h-full object-cover object-center transform scale-105">
+            </div>
+
+            <div class="absolute inset-0 bg-gradient-to-r from-black/95 via-black/70 to-black/30 z-0"></div>
+            
+            <div class="container mx-auto relative z-10 w-full">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-8">
+                    <div class="text-white max-w-xl">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="bg-burmin-red text-white text-[10px] font-bold px-2 py-1 rounded shadow-lg shadow-red-900/50 tracking-wider">MEMBER SETIA</span>
+                            <p class="text-gray-300 text-sm font-medium">Halo, {{ Auth::user()->name ?? 'Sobat Burmin' }}! 👋</p>
+                        </div>
+                        <h1 class="text-4xl md:text-5xl font-black tracking-tight leading-tight text-white drop-shadow-lg mb-4">
+                            Mau makan enak <br> 
+                            <span class="text-burmin-yellow italic">apa hari ini?</span>
+                        </h1>
+                        <p class="text-gray-400 text-sm md:text-base leading-relaxed hidden md:block border-l-4 border-burmin-red pl-4">
+                            Nikmati cita rasa otentik Minang dalam setiap sajian warmindo. <br>
+                            Pesan online, ambil tanpa antri.
+                        </p>
+                    </div>
+                    
+                    <div class="w-full md:w-[28rem] relative group mt-4 md:mt-0">
+                        <div class="absolute -inset-1 bg-gradient-to-r from-burmin-red to-burmin-yellow rounded-2xl blur opacity-20 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
+                        <div class="relative">
+                            <input type="text" x-model="searchQuery" placeholder="Cari menu favoritmu..." 
+                                class="w-full pl-14 pr-4 py-5 rounded-2xl border-none shadow-2xl bg-white/95 backdrop-blur-sm text-gray-800 placeholder-gray-400 focus:ring-4 focus:ring-burmin-yellow/50 transition-all font-medium">
+                            <div class="absolute left-5 top-5 text-gray-400 group-focus-within:text-burmin-red transition-colors">
+                                <i data-lucide="search" class="w-6 h-6"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- 2. STICKY CATEGORY PILLS --}}
+        <div class="sticky top-20 z-30 -mt-8 mb-8">
+            <div class="container mx-auto px-4">
+                <nav class="flex overflow-x-auto no-scrollbar gap-3 pb-4 snap-x scroll-pl-4">
+                    @foreach($categories as $cat)
+                        <a href="#{{ $cat['id'] }}" 
+                           @click.prevent="document.getElementById('{{ $cat['id'] }}').scrollIntoView({behavior: 'smooth'})"
+                           class="whitespace-nowrap px-6 py-3 rounded-full text-sm font-bold shadow-lg transition-all duration-300 snap-start border border-white/50 backdrop-blur-md"
+                           :class="activeSection === '{{ $cat['id'] }}' 
+                                ? 'bg-burmin-black text-white ring-2 ring-burmin-yellow scale-105' 
+                                : 'bg-white/90 text-gray-500 hover:bg-burmin-red hover:text-white'">
+                            {{ $cat['name'] }}
+                        </a>
+                    @endforeach
+                </nav>
+            </div>
+        </div>
+
+        {{-- 3. MENU CONTENT --}}
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+            @foreach($categories as $category)
+                <section id="{{ $category['id'] }}" class="menu-section scroll-mt-48 transition-all duration-500">
+                    <div class="flex items-center gap-3 mb-5">
+                        <div class="w-1.5 h-8 bg-burmin-red rounded-full"></div>
+                        <h2 class="text-xl font-black text-gray-900 uppercase tracking-wide">
+                            {{ $category['name'] }}
+                        </h2>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                        @foreach($category['items'] as $item)
+                            @php
+                                $stok = $item->ketersediaanHariIni->jumlah_saat_ini ?? 0;
+                                $itemData = [
+                                    'id' => $item->id,
+                                    'name' => $item->namaMenu,
+                                    'price' => $item->harga,
+                                    'image' => asset($item->gambar),
+                                    'desc' => $item->deskripsi,
+                                    'stok' => $stok,
+                                    'rating' => round($item->reviews_avg_rating ?? 0, 1)
+                                ];
+                            @endphp
+
+                            {{-- CARD ITEM --}}
+                            <div class="group bg-white rounded-2xl p-3 shadow-sm border border-gray-100 hover:shadow-xl hover:border-burmin-yellow transition-all duration-300 cursor-pointer flex flex-row md:flex-col gap-4 h-32 md:h-auto relative overflow-hidden"
+                                 x-show="!searchQuery || '{{ strtolower($item->namaMenu) }}'.includes(searchQuery.toLowerCase())"
+                                 x-transition
+                                 @click="openModal({{ json_encode($itemData) }})">
+                                
+                                <div class="w-28 md:w-full h-full md:h-48 rounded-xl overflow-hidden relative shrink-0 bg-gray-100">
+                                    <img src="{{ asset($item->gambar) }}" alt="{{ $item->namaMenu }}" 
+                                         class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" 
+                                         onerror="this.src='https://placehold.co/400x300/f3f4f6/a3a3a3?text=No+Image'">
+                                    
+                                    @if($stok <= 0)
+                                        <div class="absolute inset-0 bg-black/60 flex items-center justify-center">
+                                            <span class="text-white font-bold text-xs px-2 py-1 border border-white rounded transform -rotate-12">HABIS</span>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="flex flex-col justify-between flex-grow py-1">
+                                    <div>
+                                        <div class="flex justify-between items-start gap-2">
+                                            <h3 class="font-bold text-gray-800 text-base md:text-lg leading-tight line-clamp-2 group-hover:text-burmin-red transition-colors">
+                                                {{ $item->namaMenu }}
+                                            </h3>
+                                        </div>
+                                        <p class="text-xs text-gray-400 mt-1 line-clamp-2">{{ $item->deskripsi }}</p>
+                                    </div>
+                                    <div class="flex items-center justify-between mt-2">
+                                        <span class="font-black text-gray-900 text-base">
+                                            Rp {{ number_format($item->harga, 0, ',', '.') }}
+                                        </span>
+                                        <button class="w-8 h-8 rounded-full flex items-center justify-center transition-all bg-gray-100 text-gray-900 group-hover:bg-burmin-red group-hover:text-white"
+                                                :disabled="{{ $stok <= 0 ? 'true' : 'false' }}">
+                                            <i data-lucide="plus" class="w-4 h-4"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+            @endforeach
+        </div>
+
+        {{-- 4. FLOATING CART ISLAND --}}
+        @auth
+        @if(\Cart::getTotalQuantity() > 0)
+        <div class="fixed bottom-6 left-4 right-4 z-40 md:max-w-md md:left-auto md:right-8">
+            <a href="{{ route('cart.list') }}" class="flex items-center justify-between bg-burmin-black/95 backdrop-blur-md text-white p-4 rounded-2xl shadow-2xl border border-burmin-yellow/50 hover:bg-black transition-all group">
+                <div class="flex items-center gap-4">
+                    <div class="bg-white text-black w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg border border-burmin-yellow relative">
+                        {{ \Cart::getTotalQuantity() }}
+                        <span class="absolute -top-1 -right-1 flex h-3 w-3">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-burmin-red opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-burmin-red"></span>
+                        </span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] text-gray-400 font-bold uppercase">Total Bayar</span>
+                        <span class="font-bold text-xl">Rp {{ number_format(\Cart::getTotal(), 0, ',', '.') }}</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="font-bold text-sm text-burmin-yellow">Checkout</span>
+                    <i data-lucide="arrow-right" class="w-5 h-5 text-burmin-yellow"></i>
+                </div>
+            </a>
+        </div>
+        @endif
+        @endauth
+
+        {{-- 5. MODAL DETAIL --}}
+        <template x-teleport="body">
+            <div x-show="modalOpen" class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:px-4" x-cloak>
+                <div x-show="modalOpen" @click="closeModal()" x-transition.opacity class="fixed inset-0 bg-black/70 backdrop-blur-sm"></div>
+
+                <div x-show="modalOpen"
+                     x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-full sm:translate-y-0 sm:scale-95"
+                     class="relative bg-white w-full max-w-lg h-[85vh] sm:h-auto rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border-t-4 border-burmin-red">
+                    
+                    <button @click="closeModal()" class="absolute top-4 right-4 z-20 bg-black/20 text-white p-2 rounded-full">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+
+                    <div class="flex-1 overflow-y-auto">
+                        <div class="relative h-64 bg-gray-100">
+                            <img :src="selectedItem.image" class="w-full h-full object-cover">
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/90 to-transparent"></div>
+                            <div class="absolute bottom-0 left-0 p-6">
+                                <h2 class="text-3xl font-black text-white" x-text="selectedItem.name"></h2>
+                                <p class="text-2xl font-bold text-burmin-yellow" x-text="formatPrice(selectedItem.price)"></p>
+                            </div>
+                        </div>
+
+                        <div class="p-6">
+                            <p class="text-gray-600 mb-8 text-sm" x-text="selectedItem.desc || 'Belum ada deskripsi.'"></p>
+
+                            <form action="{{ route('cart.store') }}" method="POST">
+                                @csrf
+                                <input type="hidden" name="id" :value="selectedItem.id">
+                                <input type="hidden" name="quantity" :value="quantity">
+
+                                <div class="flex items-center gap-4">
+                                    <div class="flex items-center bg-gray-100 rounded-full px-2 py-2">
+                                        <button type="button" @click="decrement()" class="w-10 h-10 bg-white rounded-full shadow" :disabled="quantity <= 1">-</button>
+                                        <span class="w-12 text-center font-bold text-lg" x-text="quantity"></span>
+                                        <button type="button" @click="increment()" class="w-10 h-10 bg-white rounded-full shadow" :disabled="quantity >= selectedItem.stok">+</button>
+                                    </div>
+
+                                    <button type="submit" 
+                                            :disabled="selectedItem.stok <= 0"
+                                            class="flex-1 h-14 rounded-full font-bold bg-burmin-red text-white">
+                                        <span x-text="selectedItem.stok <= 0 ? 'Stok Habis' : 'Tambah Ke Keranjang'"></span>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+</x-app-layout>
